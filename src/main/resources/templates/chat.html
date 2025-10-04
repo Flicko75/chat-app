@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Real Time Chat Application</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.0.0-beta2/bundles/stomp.umd.min.js"></script>
+</head>
+<body>
+    <div class="container mt-4">
+        <h1 class="text-center">Chat App</h1>
+        <div id="chat"
+            class="border rounded p-3 mb-3"
+            style="height: 300px; overflow-y: auto"
+        >
+
+        </div>
+        <div class="input-group mb-3">
+            <input id="senderInput" type="text" class="form-control" placeholder="Your name..."/>
+        </div>
+        <div class="input-group mb-3">
+            <input id="messageInput" type="text" class="form-control" placeholder="Type a message..."/>
+            <div id="input-group-append">
+                <button id="sendMessage" class="btn btn-primary">Send</button>
+            </div>
+        </div>
+    </div>
+</body>
+<script>
+
+    let stompClient = null;
+
+    // Enable or disable send button
+    function setConnected(connected) {
+        document.getElementById('sendMessage').disabled = !connected;
+    }
+
+    // Connect to backend WebSocket endpoint (/chat)
+    function connect() {
+        const socket = new SockJS('/chat'); // endpoint defined in your Spring WebSocketConfig
+
+        // Create a STOMP client using the new API
+        stompClient = new StompJs.Client({
+            webSocketFactory: () => socket,
+            reconnectDelay: 5000, // try reconnecting if connection drops
+            onConnect: (frame) => {
+                console.log('Connected: ' + frame);
+                setConnected(true);
+
+                // Subscribe to the topic where server sends messages
+                stompClient.subscribe('/topic/messages', (message) => {
+                    showMessage(JSON.parse(message.body));
+                });
+            },
+            onStompError: (frame) => {
+                console.error('Broker error: ' + frame.headers['message']);
+            }
+        });
+
+        // Activate the connection
+        stompClient.activate();
+    }
+
+    // Show received messages in chat window
+    function showMessage(message) {
+        const chat = document.getElementById('chat');
+        const messageElement = document.createElement('div');
+        messageElement.textContent = message.sender + ': ' + message.content;
+        messageElement.className = "border-bottom mb-1"; // use className, not class
+        chat.appendChild(messageElement);
+        chat.scrollTop = chat.scrollHeight;
+    }
+
+    // Send message to backend endpoint (/app/sendMessage)
+    function sendMessage() {
+        const sender = document.getElementById('senderInput').value;
+        const content = document.getElementById('messageInput').value;
+
+        const chatMessage = { sender, content };
+
+        // Publish message to the server (new API)
+        stompClient.publish({
+            destination: "/app/sendMessage",
+            body: JSON.stringify(chatMessage)
+        });
+
+        document.getElementById('messageInput').value = '';
+    }
+
+    // Bind button click and auto-connect on page load
+    document.getElementById('sendMessage').onclick = sendMessage;
+    window.onload = connect;
+</script>
+</html>
